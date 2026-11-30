@@ -1,0 +1,41 @@
+# Lab handout (do not upload)
+lab5.pdf
+
+# Quartus Prime build outputs
+db/
+incremental_db/
+output_files/
+simulation/
+greybox_tmp/
+hc_output/
+qdb/
+tmp-clearbox/
+.qsys_edit/
+*.qws
+*.rpt
+*.summary
+*.smsg
+*.done
+*.jdi
+*.pin
+*.sld
+*.sof
+*.pof
+*.qarlog
+*.qar
+*_assignment_defaults.qdf
+c5_pin_model_dump.txt
+PLLJ_PLLSPE_INFO.txt
+
+# Questa / ModelSim
+work/
+transcript
+vsim.wlf
+*.wlf
+modelsim.ini
+*.vstf
+
+# OS / editor
+.DS_Store
+*.swp
+*~
