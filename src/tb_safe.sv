@@ -1,10 +1,13 @@
 `timescale 1ns/1ps
 
-// Self-checking test for the whole safe (registers + fsm_gates).
+// Self-checking test for the whole safe (registers + FSM).
+// USE_SYNTH = 0 uses fsm_gates (default), -gUSE_SYNTH=1 uses fsm_synth.
 // Drives KEY/SW the way a user would and compares HEX/LEDR against a
 // behavioural model of the safe: PASSWORD, ATTEMPT and open/locked.
 
-module tb_safe;
+module tb_safe #(
+    parameter bit USE_SYNTH = 0
+);
 
     localparam logic [47:0] OPEN   = 48'hF7_C0_8C_86_AB_F7;
     localparam logic [47:0] LOCKED = 48'hC7_C0_C6_89_86_C0;
@@ -20,7 +23,7 @@ module tb_safe;
     logic [9:0] LEDR;
     logic [7:0] HEX5, HEX4, HEX3, HEX2, HEX1, HEX0;
 
-    safe dut (.MAX10_CLK1_50(clk), .*);
+    safe #(.USE_SYNTH(USE_SYNTH)) dut (.MAX10_CLK1_50(clk), .*);
 
     always #10 clk = ~clk;  // 50 MHz
 
@@ -132,8 +135,8 @@ module tb_safe;
             if ($urandom_range(3) == 0) wiggle(10'($urandom));
         end
 
-        if (errors == 0) $display("PASS: %0d checks", checks);
-        else             $display("FAILED: %0d of %0d checks", errors, checks);
+        if (errors == 0) $display("PASS (%s): %0d checks", USE_SYNTH ? "fsm_synth" : "fsm_gates", checks);
+        else             $display("FAILED (%s): %0d of %0d checks", USE_SYNTH ? "fsm_synth" : "fsm_gates", errors, checks);
         $finish;
     end
 
