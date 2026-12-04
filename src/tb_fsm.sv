@@ -1,12 +1,15 @@
 `timescale 1ns/1ps
 
-// Self-checking testbench for fsm_gates, driven by a test-vector file.
+// Self-checking testbench for the FSM, driven by a test-vector file.
+// SYNTH = 0 tests fsm_gates (default), -gSYNTH=1 tests fsm_synth.
 // Default file is fsm.tv; run the repeated set with +tv=fsm_repeat.tv
 // (each line repeated 3x: outputs must not change while inputs hold).
 //
 // Vector format (binary): resetn_enter_match_state_locked_savePW_saveAT
 
-module tb_fsm_gates;
+module tb_fsm #(
+    parameter bit SYNTH = 0
+);
 
     logic       clk = 1'b0;
     logic       resetn, enter, match;
@@ -19,7 +22,13 @@ module tb_fsm_gates;
     int         vectornum = 0;
     int         errors    = 0;
 
-    fsm_gates dut (.*);
+    generate
+        if (SYNTH) begin : g_dut
+            fsm_synth dut (.*);
+        end else begin : g_dut
+            fsm_gates dut (.*);
+        end
+    endgenerate
 
     always #10 clk = ~clk;  // 50 MHz
 
@@ -46,7 +55,8 @@ module tb_fsm_gates;
             vectornum++;
         end
 
-        $display("%s: %0d tests completed with %0d errors", tvfile, vectornum, errors);
+        $display("%s on %s: %0d tests completed with %0d errors",
+                 tvfile, SYNTH ? "fsm_synth" : "fsm_gates", vectornum, errors);
         $finish;
     end
 
