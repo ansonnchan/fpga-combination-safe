@@ -1,9 +1,8 @@
 `timescale 1ns/1ps
 
-// Self-checking test for safe.sv (steps 2-3: combinational logic + registers).
-// SW[9:8] drives the stand-in present_state, SW[3:0] is the user entry.
-// The testbench keeps its own model of PASSWORD/ATTEMPT and checks LEDR/HEX
-// after every clock edge.
+// Self-checking test for the whole safe (registers + fsm_gates).
+// Drives KEY/SW the way a user would and compares HEX/LEDR against a
+// behavioural model of the safe: PASSWORD, ATTEMPT and open/locked.
 
 module tb_safe;
 
@@ -11,12 +10,12 @@ module tb_safe;
     localparam logic [47:0] LOCKED = 48'hC7_C0_C6_89_86_C0;
 
     localparam logic [1:0] S_OPEN     = 2'b00;
-    localparam logic [1:0] S_LOCKING  = 2'b01;  // savePW
+    localparam logic [1:0] S_LOCKING  = 2'b01;
     localparam logic [1:0] S_LOCKED   = 2'b11;
-    localparam logic [1:0] S_CHECKING = 2'b10;  // saveAT
+    localparam logic [1:0] S_CHECKING = 2'b10;
 
     logic       clk = 1'b0;
-    logic [1:0] KEY = 2'b11;
+    logic [1:0] KEY = 2'b11;  // buttons released
     logic [9:0] SW  = '0;
     logic [9:0] LEDR;
     logic [7:0] HEX5, HEX4, HEX3, HEX2, HEX1, HEX0;
@@ -25,79 +24,113 @@ module tb_safe;
 
     always #10 clk = ~clk;  // 50 MHz
 
-    logic [3:0] model_pw, model_at;  // expected register contents
+    // behavioural model
+    logic [9:0] model_pw, model_at;
+    logic       model_locked;
     int         errors = 0;
     int         checks = 0;
 
-    // Change inputs away from the active clock edge
-    task automatic drive(input logic resetn, input logic [1:0] st, input logic [3:0] e);
-        @(negedge clk);
-        KEY[0] = resetn;
-        SW     = {st, 4'b0000, e};
-    endtask
-
-    // Clock once, update the model the way the registers should, then check outputs
-    task automatic step(input string what);
+    task automatic check(input string what, input logic [1:0] exp_state);
         logic [9:0]  exp_ledr;
         logic [47:0] exp_hex;
         logic [47:0] got_hex;
 
-        @(posedge clk);
-        if (!KEY[0]) begin
-            model_pw = '0;
-            model_at = '1;
-        end else begin
-            if (SW[9:8] == S_LOCKING)  model_pw = SW[3:0];
-            if (SW[9:8] == S_CHECKING) model_at = SW[3:0];
-        end
-        #1;
-
-        exp_ledr = {SW[9:8], 3'b000, model_at == model_pw,
-                    4'($countones(SW[3:0] ^ model_pw))};
-        exp_hex  = SW[9] ? LOCKED : OPEN;
+        exp_ledr = {exp_state, 3'b000, model_at == model_pw,
+                    4'($countones(SW ^ model_pw))};
+        exp_hex  = exp_state[1] ? LOCKED : OPEN;
         got_hex  = {HEX5, HEX4, HEX3, HEX2, HEX1, HEX0};
         checks++;
 
         if (LEDR !== exp_ledr || got_hex !== exp_hex) begin
             errors++;
             if (errors <= 10)
-                $display("FAIL [%s] SW=%b KEY0=%b  LEDR=%b (exp %b)  HEX=%h (exp %h)",
-                         what, SW, KEY[0], LEDR, exp_ledr, got_hex, exp_hex);
+                $display("FAIL [%s] t=%0t SW=%b  LEDR=%b (exp %b)  HEX=%h (exp %h)",
+                         what, $time, SW, LEDR, exp_ledr, got_hex, exp_hex);
         end
     endtask
 
+    task automatic idle_state_check(input string what);
+        check(what, model_locked ? S_LOCKED : S_OPEN);
+    endtask
+
+    task automatic reset_safe();
+        @(negedge clk) KEY[0] = 1'b0;
+        repeat (2) @(negedge clk);
+        KEY[0] = 1'b1;
+        @(negedge clk);
+        model_pw     = '0;
+        model_at     = '1;
+        model_locked = 1'b0;
+        idle_state_check("after reset");
+    endtask
+
+    // Set the switches, press ENTER for hold_cycles, release, let it settle.
+    // hold_cycles >= 4: 2 clocks through the synchronizer, 1 for the FSM to
+    // reach its wait state, 1 for the register save.
+    task automatic press_enter(input logic [9:0] value, input int hold_cycles);
+        @(negedge clk) SW = value;
+        KEY[1] = 1'b0;
+        repeat (hold_cycles) @(negedge clk);
+
+        // while held, the FSM must sit in its wait state
+        if (!model_locked) begin
+            model_pw = value;
+            check("holding ENTER while open", S_LOCKING);
+        end else begin
+            model_at = value;
+            check("holding ENTER while locked", S_CHECKING);
+        end
+
+        KEY[1] = 1'b1;
+        repeat (4) @(negedge clk);
+
+        if (!model_locked)              model_locked = 1'b1;
+        else if (model_at == model_pw)  model_locked = 1'b0;
+        idle_state_check("after ENTER released");
+
+        // no change while nothing happens
+        repeat (20) @(negedge clk);
+        idle_state_check("idle");
+    endtask
+
+    // Move the switches without pressing ENTER: only HINT may change
+    task automatic wiggle(input logic [9:0] value);
+        @(negedge clk) SW = value;
+        repeat (2) @(negedge clk);
+        idle_state_check("switches moved");
+    endtask
+
     initial begin
-        // Reset: PASSWORD = 0, ATTEMPT = all 1s
-        drive(1'b0, S_OPEN, 4'h0);
-        step("reset");
+        reset_safe();
 
-        // OPEN and LOCKED must hold both registers for every entry
-        for (int e = 0; e < 16; e++) begin
-            drive(1'b1, S_OPEN, e[3:0]);   step("hold in OPEN");
-            drive(1'b1, S_LOCKED, e[3:0]); step("hold in LOCKED");
+        // HINT against PASSWORD = 0 after reset
+        for (int v = 0; v < 1024; v += 37) wiggle(v[9:0]);
+
+        // lock, check HINT, wrong attempt, right attempt
+        press_enter(10'h2A5, 4);
+        for (int v = 0; v < 1024; v += 41) wiggle(v[9:0]);
+        press_enter(10'h2A4, 4);    // one bit off: stays locked
+        press_enter(10'h000, 4);    // stays locked
+        press_enter(10'h2A5, 4);    // opens
+
+        // a long ENTER hold must not bounce between states
+        press_enter(10'h155, 500);  // lock
+        press_enter(10'h155, 500);  // open
+
+        // reset while locked
+        press_enter(10'h3FF, 4);
+        reset_safe();
+        press_enter(10'h3FF, 4);    // OPEN again: this locks with a new password
+        press_enter(10'h3FF, 4);    // and this opens it
+
+        // random use, roughly half the attempts correct
+        for (int i = 0; i < 300; i++) begin
+            logic [9:0] v;
+            if (model_locked && $urandom_range(1)) v = model_pw;
+            else                                   v = 10'($urandom);
+            press_enter(v, $urandom_range(4, 12));
+            if ($urandom_range(3) == 0) wiggle(10'($urandom));
         end
-
-        // Every password x every attempt
-        for (int p = 0; p < 16; p++) begin
-            drive(1'b1, S_LOCKING, p[3:0]);  step("savePW");
-            drive(1'b1, S_LOCKING, p[3:0]);  step("savePW held");
-            drive(1'b1, S_OPEN, ~p[3:0]);    step("PW holds after save");
-
-            for (int a = 0; a < 16; a++) begin
-                drive(1'b1, S_CHECKING, a[3:0]);       step("saveAT");
-                drive(1'b1, S_LOCKED, a[3:0] ^ 4'h5);  step("AT holds after save");
-                for (int e = 0; e < 16; e++) begin
-                    drive(1'b1, S_LOCKED, e[3:0]);     step("hint sweep");
-                end
-            end
-        end
-
-        // Reset wins over a save in the same cycle
-        drive(1'b1, S_LOCKING, 4'hA);  step("savePW before reset");
-        drive(1'b1, S_CHECKING, 4'hA); step("saveAT before reset (match)");
-        drive(1'b0, S_LOCKING, 4'h3);  step("reset during savePW");
-        drive(1'b0, S_CHECKING, 4'h3); step("reset during saveAT");
-        drive(1'b1, S_OPEN, 4'h0);     step("after reset");
 
         if (errors == 0) $display("PASS: %0d checks", checks);
         else             $display("FAILED: %0d of %0d checks", errors, checks);
