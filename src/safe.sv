@@ -4,8 +4,12 @@
 //   LEDR[9:8] present_state: 00 OPEN, 01 LOCKING, 11 LOCKED, 10 CHECKING
 //   LEDR[3:0] HINT
 // LEDR[4] shows MATCH as a debug aid.
+//
+// USE_SYNTH picks the FSM: 0 = fsm_gates (hand-derived), 1 = fsm_synth.
 
-module safe (
+module safe #(
+    parameter bit USE_SYNTH = 0
+) (
     input  logic       MAX10_CLK1_50,
     input  logic [1:0] KEY,
     input  logic [9:0] SW,
@@ -42,16 +46,15 @@ module safe (
     assign enter  = enter_sync[1];
     assign entry  = SW[N-1:0];
 
-    fsm_gates fsm (
-        .clk           (clk),
-        .resetn        (resetn),
-        .enter         (enter),
-        .match         (match),
-        .present_state (present_state),
-        .locked        (locked),
-        .savePW        (savePW),
-        .saveAT        (saveAT)
-    );
+    generate
+        if (USE_SYNTH) begin : g_fsm
+            fsm_synth fsm (.clk, .resetn, .enter, .match,
+                           .present_state, .locked, .savePW, .saveAT);
+        end else begin : g_fsm
+            fsm_gates fsm (.clk, .resetn, .enter, .match,
+                           .present_state, .locked, .savePW, .saveAT);
+        end
+    endgenerate
 
 
     always_ff @(posedge clk) begin
@@ -126,6 +129,60 @@ module fsm_gates (
             present_state <= 2'b00;
         else
             present_state <= next_state;
+    end
+
+endmodule
+
+
+// The same Moore FSM, described by its state diagram and left for Quartus
+// to synthesize. Same ports and state encoding as fsm_gates.
+
+module fsm_synth (
+    input  logic       clk,
+    input  logic       resetn,
+    input  logic       enter,
+    input  logic       match,
+    output logic [1:0] present_state,
+    output logic       locked,
+    output logic       savePW,
+    output logic       saveAT
+);
+
+    enum int unsigned {
+        S_OPEN     = 0,
+        S_LOCKING  = 1,
+        S_CHECKING = 2,
+        S_LOCKED   = 3
+    } state, next_state;
+
+    assign present_state = 2'(state);
+
+    always_comb begin  // outputs: present state only (Moore)
+        case (state)
+            S_OPEN:     {locked, savePW, saveAT} = 3'b000;
+            S_LOCKING:  {locked, savePW, saveAT} = 3'b010;
+            S_LOCKED:   {locked, savePW, saveAT} = 3'b100;
+            S_CHECKING: {locked, savePW, saveAT} = 3'b101;
+            default:    {locked, savePW, saveAT} = 3'b000;
+        endcase
+    end
+
+    always_comb begin  // next state
+        next_state = state;
+        case (state)
+            S_OPEN:     if (enter)  next_state = S_LOCKING;
+            S_LOCKING:  if (!enter) next_state = S_LOCKED;
+            S_LOCKED:   if (enter)  next_state = S_CHECKING;
+            S_CHECKING: if (!enter) next_state = match ? S_OPEN : S_LOCKED;
+            default:                next_state = S_OPEN;
+        endcase
+    end
+
+    always_ff @(posedge clk) begin
+        if (~resetn)
+            state <= S_OPEN;
+        else
+            state <= next_state;
     end
 
 endmodule
