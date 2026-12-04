@@ -1,8 +1,9 @@
-//   SW[3:0]  user entry
-//   SW[9:8]  stand-in for present_state until the FSM exists
-//            00 OPEN, 01 LOCKING (savePW), 11 LOCKED, 10 CHECKING (saveAT)
+//   SW[9:0]  user entry (10-bit password / attempt)
 //   KEY[0]   RESETN (synchronous, active low)
-// LEDR[4] shows MATCH as a debug aid while testing.
+//   KEY[1]   ENTER (active low on the board)
+//   LEDR[9:8] present_state: 00 OPEN, 01 LOCKING, 11 LOCKED, 10 CHECKING
+//   LEDR[3:0] HINT
+// LEDR[4] shows MATCH as a debug aid.
 
 module safe (
     input  logic       MAX10_CLK1_50,
@@ -20,10 +21,12 @@ module safe (
     localparam logic [47:0] OPEN   = 48'hF7_C0_8C_86_AB_F7;  // _OPEn_
     localparam logic [47:0] LOCKED = 48'hC7_C0_C6_89_86_C0;  // LOCHED
 
-    localparam int N = 4;  // password length
+    localparam int N = 10;  // password length
 
     logic         clk;
     logic         resetn;
+    logic [1:0]   enter_sync;     // 2-flop synchronizer for the ENTER button
+    logic         enter;
     logic [N-1:0] entry;          // value currently on the switches
     logic [N-1:0] password;
     logic [N-1:0] attempt;
@@ -36,16 +39,24 @@ module safe (
 
     assign clk    = MAX10_CLK1_50;
     assign resetn = KEY[0];
+    assign enter  = enter_sync[1];
     assign entry  = SW[N-1:0];
 
-    // stand-in FSM: same output decoding the real FSM will use
-    assign present_state = SW[9:8];
-    assign locked        = present_state[1];
-    assign savePW        = ~present_state[1] &  present_state[0];
-    assign saveAT        =  present_state[1] & ~present_state[0];
+    fsm_gates fsm (
+        .clk           (clk),
+        .resetn        (resetn),
+        .enter         (enter),
+        .match         (match),
+        .present_state (present_state),
+        .locked        (locked),
+        .savePW        (savePW),
+        .saveAT        (saveAT)
+    );
 
 
     always_ff @(posedge clk) begin
+        enter_sync <= {enter_sync[0], ~KEY[1]};  // KEY is 0 when pressed
+
         if (~resetn) begin
             password <= '0;
             attempt  <= '1;
@@ -69,6 +80,52 @@ module safe (
         LEDR[9:8] = present_state;
         LEDR[4]   = match;  // debug
         LEDR[3:0] = hint;
+    end
+
+endmodule
+
+
+// Moore FSM built from the hand-derived sum-of-products equations.
+// State encoding (s1 s0): OPEN 00, LOCKING 01, LOCKED 11, CHECKING 10
+//
+//   ns1    = s0·e' + s1·e + s1·m'
+//   ns0    = s1'·e + s0·e' + s1·e'·m'
+//   locked = s1
+//   savePW = s1'·s0
+//   saveAT = s1·s0'
+
+module fsm_gates (
+    input  logic       clk,
+    input  logic       resetn,
+    input  logic       enter,
+    input  logic       match,
+    output logic [1:0] present_state,
+    output logic       locked,
+    output logic       savePW,
+    output logic       saveAT
+);
+
+    logic [1:0] next_state;
+    logic       s1, s0;
+
+    assign {s1, s0} = present_state;
+
+    always_comb begin  // outputs: present state bits only (Moore)
+        locked = s1;
+        savePW = ~s1 & s0;
+        saveAT = s1 & ~s0;
+    end
+
+    always_comb begin  // next state
+        next_state[1] = (s0 & ~enter) | (s1 & enter) | (s1 & ~match);
+        next_state[0] = (~s1 & enter) | (s0 & ~enter) | (s1 & ~enter & ~match);
+    end
+
+    always_ff @(posedge clk) begin
+        if (~resetn)
+            present_state <= 2'b00;
+        else
+            present_state <= next_state;
     end
 
 endmodule
