@@ -1,7 +1,8 @@
-//   SW[3:0]  user entry (and stand-in for ATTEMPT)
-//   SW[7:4]  stand-in for PASSWORD
-//   SW[9:8]  stand-in for present_state  (locked = present_state[1])
-// LEDR[4] shows MATCH as a debug aid while testing this step.
+//   SW[3:0]  user entry
+//   SW[9:8]  stand-in for present_state until the FSM exists
+//            00 OPEN, 01 LOCKING (savePW), 11 LOCKED, 10 CHECKING (saveAT)
+//   KEY[0]   RESETN (synchronous, active low)
+// LEDR[4] shows MATCH as a debug aid while testing.
 
 module safe (
     input  logic       MAX10_CLK1_50,
@@ -21,20 +22,38 @@ module safe (
 
     localparam int N = 4;  // password length
 
+    logic         clk;
+    logic         resetn;
     logic [N-1:0] entry;          // value currently on the switches
     logic [N-1:0] password;
     logic [N-1:0] attempt;
     logic [1:0]   present_state;
     logic         locked;
+    logic         savePW;
+    logic         saveAT;
     logic         match;
     logic [3:0]   hint;
 
-    assign entry = SW[N-1:0];
+    assign clk    = MAX10_CLK1_50;
+    assign resetn = KEY[0];
+    assign entry  = SW[N-1:0];
 
-    assign password      = SW[7:4];
-    assign attempt       = SW[3:0];
+    // stand-in FSM: same output decoding the real FSM will use
     assign present_state = SW[9:8];
     assign locked        = present_state[1];
+    assign savePW        = ~present_state[1] &  present_state[0];
+    assign saveAT        =  present_state[1] & ~present_state[0];
+
+
+    always_ff @(posedge clk) begin
+        if (~resetn) begin
+            password <= '0;
+            attempt  <= '1;
+        end else begin
+            if (savePW) password <= entry;
+            if (saveAT) attempt  <= entry;
+        end
+    end
 
 
     always_comb begin
@@ -48,7 +67,7 @@ module safe (
 
         LEDR      = '0;
         LEDR[9:8] = present_state;
-        LEDR[4]   = match;  // debug 
+        LEDR[4]   = match;  // debug
         LEDR[3:0] = hint;
     end
 
