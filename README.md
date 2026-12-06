@@ -67,6 +67,22 @@ All testbenches are self-checking and print their error count at the end.
 - [`src/tb_fsm.sv`](src/tb_fsm.sv) tests the FSM on its own. It reads [`src/fsm.tv`](src/fsm.tv), which starts every path from reset and takes every transition in the state diagram, including reset from each state. [`src/fsm_repeat.tv`](src/fsm_repeat.tv) repeats each line 3 times to check that the outputs don't change while the inputs hold. The `SYNTH` parameter picks `fsm_gates` or `fsm_synth`, so both are checked with the same vectors.
 - [`src/tb_safe.sv`](src/tb_safe.sv) tests the whole safe by pressing ENTER the way a person would. It compares LEDR and every display segment against a behavioural model: lock and unlock, wrong codes, a 500-cycle ENTER hold, reset while locked, and 300 random lock/unlock rounds. The `USE_SYNTH` parameter picks the FSM.
 
+In Questa, both FSMs pass every test:
+
+| Test | `fsm_gates` | `fsm_synth` |
+|---|---|---|
+| `tb_fsm` with `fsm.tv` | 35 tests, 0 errors | 35 tests, 0 errors |
+| `tb_fsm` with `fsm_repeat.tv` | 105 tests, 0 errors | 105 tests, 0 errors |
+| `tb_safe` (whole safe) | PASS, 1057 checks | PASS, 1057 checks |
+
+The whole safe passing with each FSM:
+
+![Questa transcript: tb_safe passes 1057 checks with fsm_gates and with fsm_synth](assets/questa-transcript.png)
+
+The `tb_fsm` waveform shows `present_state` stepping through 0 → 1 → 3 → 2 (OPEN → LOCKING → LOCKED → CHECKING) as ENTER is pressed and released, with `savePW` high in LOCKING and `saveAT` high in CHECKING:
+
+![Questa waveform of the fsm.tv run](assets/questa-waveforms.png)
+
 ## Hardware setup
 
 - **Board:** Terasic DE10-Lite
