@@ -12,7 +12,10 @@ This is my work for **Lab 5 of CPEN 211 (UBC, 2025W)**. The lab handout isn't in
 
 Unlocking the safe on the DE10-Lite: setting the code on SW9–SW0, then pressing KEY1 (ENTER) to go from `LOCHED` to `_OPEn_`:
 
-[`assets/fpga-safe-demo.mp4`](assets/fpga-safe-demo.mp4)
+
+https://github.com/user-attachments/assets/7efd02dc-4f9b-47f4-a391-a2bb58b77aa9
+
+
 
 ## What it does
 
