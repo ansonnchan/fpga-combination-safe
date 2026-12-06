@@ -92,16 +92,16 @@ Switches, LEDs and displays use 3.3-V LVTTL; the push buttons are 3.3-V Schmitt 
 ### Simulate (Questa)
 
 1. Create a Questa project in `src/` and add `safe.sv`, `tb_fsm.sv` and `tb_safe.sv`. Keep `fsm.tv` and `fsm_repeat.tv` in the same folder.
-2. Compile All, then run each testbench from the Transcript pane:
+2. Compile All, then run each testbench from the Transcript pane. Each one stops by itself at the end; type `quit -sim` before starting the next.
 
-```
-vsim -c tb_fsm -do "run -all; quit"
-vsim -c tb_fsm +tv=fsm_repeat.tv -do "run -all; quit"
-vsim -c tb_fsm -gSYNTH=1 -do "run -all; quit"
-vsim -c tb_fsm -gSYNTH=1 +tv=fsm_repeat.tv -do "run -all; quit"
-vsim -c tb_safe -do "run -all; quit"
-vsim -c tb_safe -gUSE_SYNTH=1 -do "run -all; quit"
-```
+| Test | Start it with | Then |
+|---|---|---|
+| `fsm_gates`, vectors | `vsim -voptargs=+acc work.tb_fsm` | `run -all` |
+| `fsm_gates`, repeated vectors | `vsim -voptargs=+acc work.tb_fsm +tv=fsm_repeat.tv` | `run -all` |
+| `fsm_synth`, vectors | `vsim -voptargs=+acc -gSYNTH=1 work.tb_fsm` | `run -all` |
+| `fsm_synth`, repeated vectors | `vsim -voptargs=+acc -gSYNTH=1 work.tb_fsm +tv=fsm_repeat.tv` | `run -all` |
+| Whole safe with `fsm_gates` | `vsim -voptargs=+acc work.tb_safe` | `run -all` |
+| Whole safe with `fsm_synth` | `vsim -voptargs=+acc -gUSE_SYNTH=1 work.tb_safe` | `run -all` |
 
 Each `tb_fsm` run should end with `0 errors`, and each `tb_safe` run with `PASS`.
 
