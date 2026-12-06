@@ -57,7 +57,7 @@ module tb_fsm #(
 
         $display("%s on %s: %0d tests completed with %0d errors",
                  tvfile, SYNTH ? "fsm_synth" : "fsm_gates", vectornum, errors);
-        $finish;
+        $stop;
     end
 
 endmodule

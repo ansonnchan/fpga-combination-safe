@@ -137,7 +137,7 @@ module tb_safe #(
 
         if (errors == 0) $display("PASS (%s): %0d checks", USE_SYNTH ? "fsm_synth" : "fsm_gates", checks);
         else             $display("FAILED (%s): %0d of %0d checks", USE_SYNTH ? "fsm_synth" : "fsm_gates", errors, checks);
-        $finish;
+        $stop;
     end
 
 endmodule
