@@ -8,6 +8,12 @@ This is my work for **Lab 5 of CPEN 211 (UBC, 2025W)**. The lab handout isn't in
 >
 > This repository may be taken down or made private at any time at the request of the UBC Department of Electrical and Computer Engineering (ECE) or the CPEN 211 teaching team.
 
+## Demo
+
+Unlocking the safe on the DE10-Lite: setting the code on SW9–SW0, then pressing KEY1 (ENTER) to go from `LOCHED` to `_OPEn_`:
+
+[`assets/fpga-safe-demo.mp4`](assets/fpga-safe-demo.mp4)
+
 ## What it does
 
 ### Using the safe
